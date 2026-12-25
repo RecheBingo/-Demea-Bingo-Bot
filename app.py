@@ -6,14 +6,16 @@ from flask import Flask, request, jsonify
 import telebot
 from telebot import types
 
-BOT_TOKEN ="9093621563:AAGCdx_rt4Pe7mZnLRp5xjwNcd5cU51lOa8"
+BOT_TOKEN = "9093621563:AAGCdx_rt4Pe7mZnLRp5xjwNcd5cU51lOa8"
 ADMIN_ID = 7253155766
 WEBAPP_URL = "https://rechebingo.github.io/-Demea-Bingo-Bot/"
 
-bot = telebot.TeleBot("9093621563:AAGCdx_rt4Pe7mZnLRp5xjwNcd5cU51lOa8")
+if not BOT_TOKEN:
+    raise RuntimeError("Missing BOT_TOKEN environment variable.")
+
+bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 
-# --- CORS headers for GitHub Pages Mini App ---
 @app.after_request
 def add_cors_headers(response):
     response.headers["Access-Control-Allow-Origin"] = "*"
@@ -21,18 +23,17 @@ def add_cors_headers(response):
     response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return response
 
-# --- In-memory game state ---
 state_lock = threading.Lock()
 game_state = {
-    "status": "waiting",          # waiting | running
+    "status": "waiting",
     "derash": 0,
     "players": 0,
     "countdown": 5,
     "current_number": None,
     "called_numbers": [],
     "pool": list(range(1, 76)),
-    "selected_cartelas": {},      # str(user_id): cartela_id
-    "balances": {},               # str(user_id): float
+    "selected_cartelas": {},
+    "balances": {},
     "round_id": 1,
 }
 
@@ -75,15 +76,12 @@ def bingo_loop():
             with state_lock:
                 if game_state["status"] != "running":
                     continue
-
                 if game_state["countdown"] > 0:
                     game_state["countdown"] -= 1
                     continue
-
                 if not game_state["pool"]:
                     reset_round_locked()
                     continue
-
                 num = game_state["pool"].pop(random.randrange(len(game_state["pool"])))
                 game_state["current_number"] = num
                 game_state["called_numbers"].append(num)
@@ -92,7 +90,6 @@ def bingo_loop():
             print("BINGO LOOP ERROR:", e, flush=True)
             time.sleep(2)
 
-# --- Flask API endpoints ---
 @app.route("/api/state", methods=["GET", "OPTIONS"])
 def api_state():
     if request.method == "OPTIONS":
@@ -125,7 +122,6 @@ def api_select_cartela():
     user_id = str(data.get("user_id", "guest"))
     cartela_id = int(data.get("cartela_id", 1))
     stake = float(data.get("stake", 10))
-
     with state_lock:
         if user_id not in game_state["selected_cartelas"]:
             game_state["players"] += 1
@@ -134,7 +130,6 @@ def api_select_cartela():
         if game_state["players"] >= 1 and game_state["status"] == "waiting":
             game_state["status"] = "running"
             game_state["countdown"] = 3
-
         return jsonify({
             "ok": True,
             "cartela_id": cartela_id,
@@ -152,23 +147,19 @@ def api_claim_bingo():
     user_id = data.get("user_id", "guest")
     username = data.get("username", "Unknown")
     cartela_id = data.get("cartela_id", 1)
-
     with state_lock:
         called = set(game_state["called_numbers"])
         grid = generate_cartela(int(cartela_id))
         marked = [[(cell == "FREE" or cell in called) for cell in row] for row in grid]
-
         won = False
         for i in range(5):
             if all(marked[i]) or all(marked[r][i] for r in range(5)):
                 won = True
         if all(marked[i][i] for i in range(5)) or all(marked[i][4 - i] for i in range(5)):
             won = True
-
         prize = game_state["derash"]
         if won:
             reset_round_locked()
-
     if won and ADMIN_ID:
         try:
             bot.send_message(
@@ -177,10 +168,8 @@ def api_claim_bingo():
             )
         except Exception as e:
             print("ADMIN NOTIFY ERROR:", e, flush=True)
-
     return jsonify({"ok": True, "won": won, "prize": prize if won else 0})
 
-# --- Telegram Bot handlers ---
 def main_menu_keyboard():
     kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
     web_app = types.WebAppInfo(url=WEBAPP_URL)
@@ -230,18 +219,12 @@ def cmd_bingo_status(message):
 @bot.message_handler(commands=["deposit"])
 @bot.message_handler(func=lambda m: m.text == "📥 ገንዘብ አስገባ")
 def cmd_deposit(message):
-    bot.send_message(
-        message.chat.id,
-        "📥 የ Telebirr ወይም CBE Birr የክፍያ ማረጋገጫ (TX ID / መልዕክት) እዚህ ይላኩ።",
-    )
+    bot.send_message(message.chat.id, "📥 የ Telebirr ወይም CBE Birr የክፍያ ማረጋገጫ እዚህ ይላኩ።")
 
 @bot.message_handler(commands=["withdraw"])
 @bot.message_handler(func=lambda m: m.text == "📤 ገንዘብ አውጣ")
 def cmd_withdraw(message):
-    bot.send_message(
-        message.chat.id,
-        "📤 ማውጣት የሚፈልጉትን መጠን እና ስልክ/አካውንት ይላኩ።",
-    )
+    bot.send_message(message.chat.id, "📤 ማውጣት የሚፈልጉትን መጠን እና ስልክ/አካውንት ይላኩ።")
 
 @bot.message_handler(func=lambda m: True)
 def handle_other_text(message):
@@ -249,7 +232,7 @@ def handle_other_text(message):
         try:
             bot.send_message(
                 ADMIN_ID,
-                f"📩 ከ @{message.from_user.username or message.from_user.id} ({message.chat.id}):\n{message.text}"
+                f"📩 ከ @{message.from_user.username or message.from_user.id}: {message.text}"
             )
         except Exception as e:
             print("FORWARD ERROR:", e, flush=True)
@@ -266,7 +249,8 @@ def run_bot():
             time.sleep(5)
 
 if __name__ == "__main__":
+    port = int(os.getenv("PORT", "5000"))
     print("Starting Demea Bingo server & bot...", flush=True)
     threading.Thread(target=bingo_loop, daemon=True).start()
     threading.Thread(target=run_bot, daemon=True).start()
-    app.run(host="0.0.0.0", port=5000, use_reloader=False)
+    app.run(host="0.0.0.0", port=port, use_reloader=False)
