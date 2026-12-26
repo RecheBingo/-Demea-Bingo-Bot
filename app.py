@@ -6,7 +6,7 @@ from flask import Flask, request, jsonify
 import telebot
 from telebot import types
 
-BOT_TOKEN = "9093621563:AAGCdx_rt4Pe7mZnLRp5xjwNcd5cU51lOa8"
+BOT_TOKEN = "9093621563:AAHpgqG_LHR4Hp-8thBl4s9xalWUAUk0JQU"
 ADMIN_ID = 7253155766
 WEBAPP_URL = "https://rechebingo.github.io/-Demea-Bingo-Bot/"
 
